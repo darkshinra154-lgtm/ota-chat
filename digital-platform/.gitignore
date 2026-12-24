@@ -1,0 +1,32 @@
+# Dependencies
+node_modules/
+.npm/
+
+# Secrets & Environment
+.env
+.env.local
+.env.*.local
+service-account*.json
+firebase-adminsdk*.json
+google-services.json
+GoogleService-Info.plist
+
+# Runtime JSON Database Data & Backups (do not commit live user data)
+server/data/*.json
+server/data/backups/
+server/data/tmp/
+
+# Builds & Expo
+.expo/
+dist/
+build/
+web-build/
+*.apk
+*.aab
+*.jks
+*.keystore
+
+# Logs & OS
+*.log
+.DS_Store
+Thumbs.db

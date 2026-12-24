@@ -1,0 +1,26 @@
+{
+  "name": "digital-messaging-platform",
+  "version": "1.0.0",
+  "private": true,
+  "description": "منصة ديجيتال (Digital) للمراسلة الفورية — React Native (Expo) + Node.js (JSON Store) + Owner Web Dashboard",
+  "workspaces": [
+    "shared",
+    "server",
+    "apps/mobile",
+    "apps/admin-web"
+  ],
+  "scripts": {
+    "dev:server": "npm --workspace=server run dev",
+    "start:server": "npm --workspace=server run start",
+    "test:server": "npm --workspace=server run test",
+    "dev:mobile": "npm --workspace=apps/mobile run start",
+    "dev:mobile:tunnel": "npm --workspace=apps/mobile run start:tunnel",
+    "dev:admin": "npm --workspace=apps/admin-web run dev",
+    "build:admin": "npm --workspace=apps/admin-web run build",
+    "typecheck:mobile": "npm --workspace=apps/mobile run typecheck",
+    "typecheck:admin": "npm --workspace=apps/admin-web run typecheck"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

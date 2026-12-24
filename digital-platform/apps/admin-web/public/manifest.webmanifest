@@ -1,0 +1,9 @@
+{
+  "name": "Digital Admin - إدارة ديجيتال",
+  "short_name": "Digital Admin",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0B1220",
+  "theme_color": "#0F766E",
+  "icons": []
+}
