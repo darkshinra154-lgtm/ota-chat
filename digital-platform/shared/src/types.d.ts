@@ -24,7 +24,7 @@ export type MessageType =
 
 export interface UserProfile {
   id: string;
-  firebaseUid: string;
+  supabaseUid: string;
   email: string;
   emailVerified: boolean;
   displayName: string;

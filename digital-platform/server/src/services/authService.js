@@ -53,15 +53,19 @@ export function createAuthService({ store, env }) {
   async function syncAuthenticatedUser(decoded) {
     const email = String(decoded.email).toLowerCase();
     const isOwnerEmail = env.ownerEmails.includes(email);
-    let user = await store.findOne('users', (u) => u.firebaseUid === decoded.uid);
+    const verified = Boolean(decoded.emailVerified ?? decoded.email_verified);
+    let user = await store.findOne(
+      'users',
+      (u) => u.supabaseUid === decoded.uid
+    );
 
     if (!user) {
       const userId = store.newId('usr');
       user = await store.insert('users', {
         id: userId,
-        firebaseUid: decoded.uid,
+        supabaseUid: decoded.uid,
         email,
-        emailVerified: Boolean(decoded.email_verified),
+        emailVerified: verified,
         role: isOwnerEmail ? USER_ROLES.OWNER : USER_ROLES.USER,
         status: ACCOUNT_STATUS.ACTIVE,
         lastSeenAt: new Date().toISOString()
@@ -80,8 +84,9 @@ export function createAuthService({ store, env }) {
       await store.insert('user_settings', defaultSettings(userId));
     } else {
       const updates = {
+        supabaseUid: decoded.uid,
         email,
-        emailVerified: Boolean(decoded.email_verified),
+        emailVerified: verified,
         lastSeenAt: new Date().toISOString()
       };
       // Owner role is strictly server-controlled via OWNER_EMAILS or existing DB role

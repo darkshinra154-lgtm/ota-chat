@@ -26,7 +26,7 @@ export async function runMigrations(store, env) {
 
   // Ensure the system AI assistant entity exists for authentic @AI mentions
   await store.upsert('users', AI_ASSISTANT_ENTITY.id, {
-    firebaseUid: AI_ASSISTANT_ENTITY.id,
+    supabaseUid: AI_ASSISTANT_ENTITY.id,
     email: 'ai@digital.system',
     emailVerified: true,
     role: USER_ROLES.BOT,

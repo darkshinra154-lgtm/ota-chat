@@ -2,7 +2,7 @@ import React from 'react';
 import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { PrimaryButton, useDigitalTheme, useStrings } from '@/components/UI';
-import { FirebaseAuthService } from '@/services/firebase';
+import { SupabaseAuthService } from '@/services/supabase';
 import { DigitalApi } from '@/services/api';
 import { useAppStore } from '@/stores/appStore';
 
@@ -14,7 +14,7 @@ export default function AccountSettingsScreen() {
   const setSession = useAppStore((s) => s.setSession);
 
   async function logout() {
-    await FirebaseAuthService.signOut();
+    await SupabaseAuthService.signOut();
     setSession(null, null);
     router.replace('/onboarding');
   }
@@ -27,7 +27,7 @@ export default function AccountSettingsScreen() {
         style: 'destructive',
         onPress: async () => {
           await DigitalApi.deleteAccount();
-          await FirebaseAuthService.signOut();
+          await SupabaseAuthService.signOut();
           setSession(null, null);
           router.replace('/onboarding');
         }

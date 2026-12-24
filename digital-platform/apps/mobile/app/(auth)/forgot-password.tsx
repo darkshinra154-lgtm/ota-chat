@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text } from 'react-native';
 import { useRouter } from 'expo-router';
 import { AppInput, PrimaryButton, useDigitalTheme, useStrings } from '@/components/UI';
-import { FirebaseAuthService } from '@/services/firebase';
+import { SupabaseAuthService } from '@/services/supabase';
 
 export default function ForgotPasswordScreen() {
   const router = useRouter();
@@ -15,7 +15,7 @@ export default function ForgotPasswordScreen() {
     if (!email.trim()) return Alert.alert('تنبيه', 'أدخل بريدك الإلكتروني.');
     setLoading(true);
     try {
-      await FirebaseAuthService.resetPassword(email);
+      await SupabaseAuthService.resetPassword(email);
       Alert.alert('تم الإرسال', 'تحقق من بريدك الإلكتروني لإعادة تعيين كلمة المرور.');
       router.back();
     } catch (err: any) {

@@ -1,6 +1,6 @@
 import { ACCOUNT_STATUS, USER_ROLES, SHARED_ERRORS } from '@digital/shared';
 
-export function createAuthMiddleware({ store, firebaseVerifier, authService }) {
+export function createAuthMiddleware({ store, supabaseVerifier, authService }) {
   async function requireAuth(req, res, next) {
     try {
       const header = req.headers.authorization || '';
@@ -8,7 +8,7 @@ export function createAuthMiddleware({ store, firebaseVerifier, authService }) {
       if (!token) {
         return res.status(401).json({ error: 'UNAUTHORIZED', message: SHARED_ERRORS.UNAUTHORIZED });
       }
-      const decoded = await firebaseVerifier.verifyIdToken(token);
+      const decoded = await supabaseVerifier.verifyAccessToken(token);
       const user = await authService.syncAuthenticatedUser(decoded);
       if (user.status === ACCOUNT_STATUS.BANNED || user.status === ACCOUNT_STATUS.SUSPENDED) {
         return res.status(403).json({ error: 'ACCOUNT_BANNED', message: SHARED_ERRORS.ACCOUNT_BANNED });
@@ -17,7 +17,7 @@ export function createAuthMiddleware({ store, firebaseVerifier, authService }) {
         return res.status(403).json({ error: 'ACCOUNT_DELETED', message: SHARED_ERRORS.ACCOUNT_BANNED });
       }
       req.user = user;
-      req.firebaseToken = decoded;
+      req.authUser = decoded;
       next();
     } catch (err) {
       next(err);

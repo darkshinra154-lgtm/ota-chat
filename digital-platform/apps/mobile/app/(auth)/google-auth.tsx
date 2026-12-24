@@ -1,16 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import * as WebBrowser from 'expo-web-browser';
-import * as Google from 'expo-auth-session/providers/google';
 import { Globe } from 'lucide-react-native';
-import { MOBILE_ENV } from '@/config/env';
-import { FirebaseAuthService } from '@/services/firebase';
+import { SupabaseAuthService } from '@/services/supabase';
 import { DigitalApi } from '@/services/api';
 import { useAppStore } from '@/stores/appStore';
 import { PrimaryButton, useDigitalTheme, useStrings } from '@/components/UI';
-
-WebBrowser.maybeCompleteAuthSession();
 
 export default function GoogleAuthScreen() {
   const router = useRouter();
@@ -19,27 +14,21 @@ export default function GoogleAuthScreen() {
   const setSession = useAppStore((s) => s.setSession);
   const [loading, setLoading] = useState(false);
 
-  const [request, response, promptAsync] = Google.useIdTokenAuthRequest({
-    clientId: MOBILE_ENV.googleWebClientId || 'CONFIGURE_GOOGLE_WEB_CLIENT_ID',
-    androidClientId: MOBILE_ENV.googleAndroidClientId || 'CONFIGURE_GOOGLE_ANDROID_CLIENT_ID'
-  });
-
-  useEffect(() => {
-    if (response?.type === 'success') {
-      const idToken = response.params?.id_token;
-      if (!idToken) return;
-      setLoading(true);
-      FirebaseAuthService.loginWithGoogleIdToken(idToken)
-        .then(async () => {
-          const { user, settings } = await DigitalApi.getMe();
-          setSession(user, settings);
-          if (!user.username) router.replace('/(auth)/profile-setup');
-          else router.replace('/(tabs)');
-        })
-        .catch((err) => Alert.alert('فشل مصادقة Google', err?.message || 'حدث خطأ'))
-        .finally(() => setLoading(false));
+  async function handleGoogle() {
+    setLoading(true);
+    try {
+      const sbUser = await SupabaseAuthService.loginWithGoogle();
+      if (!sbUser) return;
+      const { user, settings } = await DigitalApi.getMe();
+      setSession(user, settings);
+      if (!user.username) router.replace('/(auth)/profile-setup');
+      else router.replace('/(tabs)');
+    } catch (err: any) {
+      Alert.alert('فشل مصادقة Google', err?.message || 'تأكد من تفعيل مزود Google في Supabase.');
+    } finally {
+      setLoading(false);
     }
-  }, [response]);
+  }
 
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
@@ -50,18 +39,12 @@ export default function GoogleAuthScreen() {
         {t.auth.google}
       </Text>
       <Text style={{ color: theme.colors.textSecondary, fontSize: 13, textAlign: 'center' }}>
-        يتم التحقق عبر Firebase Authentication ثم يرسل التوكن لخادم ديجيتال لتأكيد الهوية وإنشاء الحساب تلقائياً.
+        تسجيل دخول Google يتم مباشرة عبر Supabase Auth دون الحاجة لأي Google Client IDs إضافية داخل التطبيق.
       </Text>
       <PrimaryButton
         label={t.auth.google}
-        loading={loading || !request}
-        onPress={() => {
-          if (!MOBILE_ENV.googleWebClientId) {
-            Alert.alert('إعداد مطلوب', 'أضف EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID في ملف .env كما في docs/FIREBASE_SETUP.md.');
-            return;
-          }
-          promptAsync();
-        }}
+        loading={loading}
+        onPress={handleGoogle}
         style={{ width: '100%', marginTop: 12 }}
       />
     </View>

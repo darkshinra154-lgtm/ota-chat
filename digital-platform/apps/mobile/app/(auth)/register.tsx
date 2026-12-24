@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text } from 'react-native';
 import { useRouter } from 'expo-router';
 import { AppInput, PrimaryButton, useDigitalTheme, useStrings } from '@/components/UI';
-import { FirebaseAuthService } from '@/services/firebase';
+import { SupabaseAuthService } from '@/services/supabase';
 
 export default function RegisterScreen() {
   const router = useRouter();
@@ -25,7 +25,7 @@ export default function RegisterScreen() {
     }
     setLoading(true);
     try {
-      await FirebaseAuthService.registerWithEmail(email, password);
+      await SupabaseAuthService.registerWithEmail(email, password);
       router.replace('/(auth)/verify-email');
     } catch (err: any) {
       Alert.alert('فشل إنشاء الحساب', err?.message || 'حاول مرة أخرى.');

@@ -5,7 +5,6 @@ import { createDigitalServer } from './app.js';
 const env = loadEnv();
 const instance = await createDigitalServer({ env });
 
-// Periodic JSON database backup snapshot
 let backupTimer = null;
 if (env.backupIntervalMinutes > 0) {
   backupTimer = setInterval(() => {
@@ -17,9 +16,11 @@ if (env.backupIntervalMinutes > 0) {
 }
 
 instance.httpServer.listen(env.port, () => {
-  console.log(`🚀 Digital (ديجيتال) Server listening on ${env.publicApiUrl} (port ${env.port})`);
-  console.log(`   Database: Atomic JSON Store at ${env.jsonDbDir}`);
-  console.log(`   Firebase Auth: ${env.firebase.projectId ? 'configured' : 'NOT configured (see server/.env.example)'}`);
+  console.log(`Digital (ديجيتال) Server listening on ${env.publicApiUrl} (port ${env.port})`);
+  console.log(`  Database: Local Atomic JSON Store -> ${env.jsonDbDir}`);
+  console.log(`  Media:    Local Disk Uploads      -> ${env.uploadsDir}`);
+  console.log(`  Calls:    Direct WebRTC P2P       -> Socket.IO Signaling + STUN`);
+  console.log(`  Auth:     Supabase Auth           -> ${env.supabase.url ? 'configured' : 'NOT configured (set SUPABASE_URL & SUPABASE_ANON_KEY)'}`);
 });
 
 async function shutdown(signal) {

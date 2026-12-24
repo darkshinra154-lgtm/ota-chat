@@ -5,6 +5,11 @@ import { AI_PROVIDERS } from '@digital/shared';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const serverRoot = path.resolve(__dirname, '../..');
 
+const DEFAULT_STUN_SERVERS = [
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'stun:stun1.l.google.com:19302' }
+];
+
 export function loadEnv(overrides = {}) {
   const raw = { ...process.env, ...overrides };
   const ownerEmails = String(raw.OWNER_EMAILS || '')
@@ -21,6 +26,20 @@ export function loadEnv(overrides = {}) {
     ? path.resolve(serverRoot, raw.JSON_DB_DIR)
     : path.resolve(serverRoot, 'data');
 
+  const uploadsDir = raw.UPLOADS_DIR
+    ? path.resolve(serverRoot, raw.UPLOADS_DIR)
+    : path.resolve(serverRoot, 'uploads');
+
+  // Optional custom TURN server if user ever needs relay behind strict NATs
+  const iceServers = [...DEFAULT_STUN_SERVERS];
+  if (raw.TURN_URL) {
+    iceServers.push({
+      urls: raw.TURN_URL,
+      ...(raw.TURN_USERNAME ? { username: raw.TURN_USERNAME } : {}),
+      ...(raw.TURN_CREDENTIAL ? { credential: raw.TURN_CREDENTIAL } : {})
+    });
+  }
+
   return {
     nodeEnv: raw.NODE_ENV || 'development',
     port: Number(raw.PORT || 3000),
@@ -29,12 +48,16 @@ export function loadEnv(overrides = {}) {
     corsOrigins,
     ownerEmails,
     jsonDbDir: dbDir,
+    uploadsDir,
     backupIntervalMinutes: Number(raw.JSON_DB_BACKUP_INTERVAL_MINUTES || 30),
     maxBackups: Number(raw.JSON_DB_MAX_BACKUPS || 10),
-    firebase: {
-      projectId: raw.FIREBASE_PROJECT_ID || '',
-      clientEmail: raw.FIREBASE_CLIENT_EMAIL || '',
-      privateKey: (raw.FIREBASE_PRIVATE_KEY || '').replace(/\\n/g, '\n')
+    supabase: {
+      url: raw.SUPABASE_URL || '',
+      anonKey: raw.SUPABASE_ANON_KEY || '',
+      serviceRoleKey: raw.SUPABASE_SERVICE_ROLE_KEY || ''
+    },
+    webrtc: {
+      iceServers
     },
     ai: {
       defaultProvider: raw.AI_DEFAULT_PROVIDER || AI_PROVIDERS.GEMINI,
@@ -46,19 +69,6 @@ export function loadEnv(overrides = {}) {
       customBaseUrl: raw.CUSTOM_AI_BASE_URL || '',
       customApiKey: raw.CUSTOM_AI_API_KEY || '',
       customModel: raw.CUSTOM_AI_MODEL || ''
-    },
-    livekit: {
-      url: raw.LIVEKIT_URL || '',
-      apiKey: raw.LIVEKIT_API_KEY || '',
-      apiSecret: raw.LIVEKIT_API_SECRET || ''
-    },
-    s3: {
-      endpoint: raw.S3_ENDPOINT || '',
-      region: raw.S3_REGION || 'auto',
-      bucket: raw.S3_BUCKET || '',
-      accessKey: raw.S3_ACCESS_KEY || '',
-      secretKey: raw.S3_SECRET_KEY || '',
-      publicBaseUrl: raw.S3_PUBLIC_BASE_URL || ''
     },
     expoAccessToken: raw.EXPO_ACCESS_TOKEN || ''
   };

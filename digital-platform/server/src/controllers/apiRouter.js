@@ -73,6 +73,20 @@ export function createApiRouter({
     })
   );
 
+  // ---------------- Public Local Media Serving (replaces S3) ----------------
+  router.get(
+    '/media/:filename',
+    asyncHandler(async (req, res) => {
+      const filePath = storageProvider.resolveSafePath(req.params.filename);
+      const record = await store.findById('media', req.params.filename);
+      if (record?.mimeType) res.setHeader('Content-Type', record.mimeType);
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.sendFile(filePath, (err) => {
+        if (err && !res.headersSent) res.status(404).json({ error: 'MEDIA_NOT_FOUND', message: 'File not found.' });
+      });
+    })
+  );
+
   // ---------------- Public Guest Web Flows (no account required) ----------------
   router.get(
     '/public/events/:code',
@@ -216,18 +230,40 @@ export function createApiRouter({
     })
   );
 
-  // Media upload ticket (S3-compatible)
+  // Local media upload stored on server disk (replaces S3!)
   v1.post(
-    '/media/upload-ticket',
+    '/media/upload',
     asyncHandler(async (req, res) => {
       const parsed = z
         .object({
-          fileName: z.string().min(1),
+          fileName: z.string().min(1).max(120),
           mimeType: z.string().min(3),
-          sizeBytes: z.number().int().positive()
+          base64Data: z.string().min(1)
         })
         .parse(req.body);
-      res.json(storageProvider.createUploadTicket({ userId: req.user.id, ...parsed }));
+      const settings = await store.findById('application_settings', 'global');
+      const saved = await storageProvider.saveBase64({
+        userId: req.user.id,
+        fileName: parsed.fileName,
+        mimeType: parsed.mimeType,
+        base64Data: parsed.base64Data,
+        maxBytes: settings?.limits?.maxUploadBytes
+      });
+      await store.insert('media', saved);
+      res.status(201).json(saved);
+    })
+  );
+
+  v1.delete(
+    '/media/:filename',
+    asyncHandler(async (req, res) => {
+      const record = await store.findById('media', req.params.filename);
+      if (!record || record.ownerId !== req.user.id) {
+        throw new AppError(404, 'MEDIA_NOT_FOUND', 'Media not found or not owned by user.');
+      }
+      await storageProvider.remove(req.params.filename);
+      await store.remove('media', req.params.filename);
+      res.json({ deleted: true });
     })
   );
 
@@ -591,10 +627,24 @@ export function createApiRouter({
     })
   );
 
+  v1.get(
+    '/calls/ice-servers',
+    asyncHandler(async (_req, res) => {
+      res.json({ iceServers: callService.getIceServers(), mode: 'webrtc-p2p' });
+    })
+  );
+
   v1.post(
     '/calls/:id/accept',
     asyncHandler(async (req, res) => {
       res.json(await callService.acceptCall(req.params.id, req.user.id));
+    })
+  );
+
+  v1.post(
+    '/calls/:id/reject',
+    asyncHandler(async (req, res) => {
+      res.json(await callService.rejectCall(req.params.id, req.user.id));
     })
   );
 
@@ -609,6 +659,14 @@ export function createApiRouter({
     '/calls/links',
     asyncHandler(async (req, res) => {
       res.status(201).json(await callService.createCallLink(req.user.id, req.body || {}));
+    })
+  );
+
+  v1.post(
+    '/calls/links/:code/guests/:guestId',
+    asyncHandler(async (req, res) => {
+      const { approve } = z.object({ approve: z.boolean() }).parse(req.body);
+      res.json(await callService.resolveGuestJoin(req.params.code, req.user.id, req.params.guestId, approve));
     })
   );
 

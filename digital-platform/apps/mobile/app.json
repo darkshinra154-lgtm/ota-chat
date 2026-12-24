@@ -64,7 +64,6 @@
         { "microphonePermission": "يستخدم ديجيتال الميكروفون للرسائل الصوتية والمكالمات." }
       ],
       "expo-video",
-      "@livekit/react-native-expo-plugin",
       "@config-plugins/react-native-webrtc"
     ],
     "extra": {

@@ -1,5 +1,5 @@
 import { MOBILE_ENV } from '@/config/env';
-import { getFreshIdToken } from '@/services/firebase';
+import { getFreshAccessToken } from '@/services/supabase';
 import type { ChatMessage, ConversationSummary, RemoteConfig, UserProfile, UserSettings } from '@digital/shared';
 
 async function request<T>(path: string, options: RequestInit = {}, authRequired = true): Promise<T> {
@@ -8,7 +8,7 @@ async function request<T>(path: string, options: RequestInit = {}, authRequired 
     ...((options.headers as Record<string, string>) || {})
   };
   if (authRequired) {
-    const token = await getFreshIdToken();
+    const token = await getFreshAccessToken();
     if (!token) throw new Error('UNAUTHENTICATED');
     headers.Authorization = `Bearer ${token}`;
   }
@@ -52,8 +52,8 @@ export const DigitalApi = {
 
   publishKeyBundle: (payload: Record<string, unknown>) =>
     request('/v1/keys/publish', { method: 'POST', body: JSON.stringify(payload) }),
-  requestUploadTicket: (payload: { fileName: string; mimeType: string; sizeBytes: number }) =>
-    request<{ key: string; publicUrl: string; signature: string }>('/v1/media/upload-ticket', {
+  uploadMedia: (payload: { fileName: string; mimeType: string; base64Data: string }) =>
+    request<{ id: string; url: string; mimeType: string; sizeBytes: number }>('/v1/media/upload', {
       method: 'POST',
       body: JSON.stringify(payload)
     }),
@@ -138,12 +138,16 @@ export const DigitalApi = {
     request(`/v1/events/${eventId}/rsvp`, { method: 'POST', body: JSON.stringify({ response }) }),
 
   listCalls: () => request<any[]>('/v1/calls'),
+  getIceServers: () => request<{ iceServers: Array<{ urls: string | string[] }>; mode: string }>('/v1/calls/ice-servers'),
   startCall: (payload: { conversationId?: string; targetUserIds?: string[]; kind: 'audio' | 'video' }) =>
     request<any>('/v1/calls', { method: 'POST', body: JSON.stringify(payload) }),
   acceptCall: (callId: string) => request<any>(`/v1/calls/${callId}/accept`, { method: 'POST' }),
+  rejectCall: (callId: string) => request<any>(`/v1/calls/${callId}/reject`, { method: 'POST' }),
   endCall: (callId: string) => request<any>(`/v1/calls/${callId}/end`, { method: 'POST' }),
   createCallLink: (payload: { kind: 'audio' | 'video'; requiresApproval?: boolean }) =>
     request<any>('/v1/calls/links', { method: 'POST', body: JSON.stringify(payload) }),
+  resolveGuestJoin: (code: string, guestId: string, approve: boolean) =>
+    request<any>(`/v1/calls/links/${code}/guests/${guestId}`, { method: 'POST', body: JSON.stringify({ approve }) }),
 
   listAiMemory: () => request<any[]>('/v1/ai/memory'),
   saveAiMemory: (content: string) => request<any>('/v1/ai/memory', { method: 'POST', body: JSON.stringify({ content }) }),

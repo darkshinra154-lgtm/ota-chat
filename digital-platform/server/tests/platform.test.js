@@ -12,7 +12,8 @@ import { createGroupService } from '../src/services/groupService.js';
 import { createAiService } from '../src/services/aiService.js';
 import { createAiProviderRouter } from '../src/providers/aiProvider.js';
 import { RateLimiter } from '../src/security/rateLimiter.js';
-import { createFirebaseVerifier } from '../src/security/firebaseAdmin.js';
+import { createSupabaseVerifier } from '../src/security/supabaseAuth.js';
+import { createLocalStorageProvider } from '../src/providers/storageProvider.js';
 import { createAdminService, createConfigService } from '../src/services/adminService.js';
 import { createSocialService } from '../src/services/socialService.js';
 import { startWorkers } from '../src/workers/index.js';
@@ -21,7 +22,8 @@ import { AI_ASSISTANT_ENTITY, MESSAGE_STATUS, USER_ROLES } from '../../shared/sr
 async function setupEnv() {
   process.env.NODE_ENV = 'test';
   const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'digital-e2e-'));
-  const env = loadEnv({ JSON_DB_DIR: tmpDir, OWNER_EMAILS: 'owner@digital.test' });
+  const uploadsDir = path.join(tmpDir, 'uploads');
+  const env = loadEnv({ JSON_DB_DIR: tmpDir, UPLOADS_DIR: uploadsDir, OWNER_EMAILS: 'owner@digital.test' });
   const store = new JsonStore(tmpDir);
   await store.init();
   await runMigrations(store, env);
@@ -50,13 +52,49 @@ async function setupEnv() {
   return { env, store, events, aiCalls, authService, messagingService, groupService, aiService, socialService, adminService, configService, cleanup };
 }
 
-test('Firebase verifier strictly rejects phone/SMS authentication', async () => {
-  const verifier = createFirebaseVerifier({ firebase: {} }, async () => ({
-    uid: 'p1',
-    email: 'test@example.com',
-    firebase: { sign_in_provider: 'phone' }
+test('Supabase verifier strictly rejects phone/SMS authentication and accepts email users', async () => {
+  const phoneVerifier = createSupabaseVerifier({ supabase: {} }, async () => ({
+    id: 'p1',
+    phone: '+201000000000',
+    app_metadata: { provider: 'phone', providers: ['phone'] }
   }));
-  await assert.rejects(() => verifier.verifyIdToken('tok'), /prohibited/i);
+  await assert.rejects(() => phoneVerifier.verifyAccessToken('tok'), /prohibited/i);
+
+  const okVerifier = createSupabaseVerifier({ supabase: {} }, async () => ({
+    id: 'u1',
+    email: 'User@Example.com',
+    email_confirmed_at: new Date().toISOString(),
+    user_metadata: { full_name: 'Digital User' },
+    app_metadata: { provider: 'email', providers: ['email'] }
+  }));
+  const normalized = await okVerifier.verifyAccessToken('tok');
+  assert.equal(normalized.uid, 'u1');
+  assert.equal(normalized.email, 'user@example.com');
+  assert.equal(normalized.emailVerified, true);
+});
+
+test('Local disk storage saves media atomically and blocks path traversal', async () => {
+  const ctx = await setupEnv();
+  try {
+    const storage = createLocalStorageProvider(ctx.env);
+    await storage.init();
+    const saved = await storage.saveBase64({
+      userId: 'u_1',
+      fileName: 'hello.txt',
+      mimeType: 'text/plain',
+      base64Data: Buffer.from('digital local storage').toString('base64')
+    });
+    assert.ok(saved.url.includes(`/api/media/${saved.storedName}`));
+    const diskPath = storage.resolveSafePath(saved.storedName);
+    const content = await fs.readFile(diskPath, 'utf8');
+    assert.equal(content, 'digital local storage');
+
+    assert.throws(() => storage.resolveSafePath('../secrets.json'), /Invalid media file name/i);
+    assert.throws(() => storage.resolveSafePath('.hidden'), /Invalid media file name/i);
+    assert.ok((await storage.getDiskUsageBytes()) > 0);
+  } finally {
+    await ctx.cleanup();
+  }
 });
 
 test('Direct messaging idempotency, edit, reaction, read receipt, and scheduled worker', async () => {

@@ -3,7 +3,7 @@ import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 import { useRouter } from 'expo-router';
 import { Mail, Lock, Globe } from 'lucide-react-native';
 import { AppInput, PrimaryButton, useDigitalTheme, useStrings } from '@/components/UI';
-import { FirebaseAuthService } from '@/services/firebase';
+import { SupabaseAuthService } from '@/services/supabase';
 import { DigitalApi } from '@/services/api';
 import { useAppStore } from '@/stores/appStore';
 
@@ -24,25 +24,25 @@ export default function LoginScreen() {
     }
     setLoading(true);
     try {
-      const fbUser = await FirebaseAuthService.loginWithEmail(email, password);
+      const sbUser = await SupabaseAuthService.loginWithEmail(email, password);
       const { user, settings } = await DigitalApi.getMe();
       setSession(user, settings);
-      if (!fbUser.emailVerified) router.replace('/(auth)/verify-email');
+      if (!sbUser?.email_confirmed_at) router.replace('/(auth)/verify-email');
       else router.replace('/(tabs)');
     } catch (err: any) {
-      Alert.alert('فشل تسجيل الدخول', err?.message || 'تحقق من البيانات أو إعدادات Firebase.');
+      Alert.alert('فشل تسجيل الدخول', err?.message || 'تحقق من البيانات أو إعدادات Supabase.');
     } finally {
       setLoading(false);
     }
   }
 
-  async function handleEmailLink() {
+  async function handleMagicLink() {
     if (!email.trim()) {
       Alert.alert('تنبيه', 'اكتب بريدك الإلكتروني أولاً لإرسال رابط الدخول.');
       return;
     }
     try {
-      await FirebaseAuthService.sendEmailLoginLink(email);
+      await SupabaseAuthService.sendMagicLink(email);
       Alert.alert('تم الإرسال', 'تحقق من صندوق الوارد لفتح رابط الدخول.');
     } catch (err: any) {
       Alert.alert('خطأ', err?.message || 'تعذّر إرسال الرابط.');
@@ -81,7 +81,7 @@ export default function LoginScreen() {
         label={t.auth.emailLink}
         variant="secondary"
         icon={<Mail size={16} color={theme.colors.primary} />}
-        onPress={handleEmailLink}
+        onPress={handleMagicLink}
       />
 
       <View style={styles.links}>

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { onAuthStateChanged, type User } from 'firebase/auth';
+import type { Session } from '@supabase/supabase-js';
 import {
   Activity,
   Bot,
@@ -13,7 +13,7 @@ import {
   Users,
   UsersRound
 } from 'lucide-react';
-import { getAdminAuth, loginAdminWithEmail, loginAdminWithGoogle, logoutAdmin } from './services/firebase';
+import { loginAdminWithEmail, loginAdminWithGoogle, logoutAdmin, subscribeAdminAuth } from './services/supabase';
 import { AdminApi } from './services/api';
 
 type TabKey = 'dashboard' | 'users' | 'groups' | 'channels' | 'communities' | 'reports' | 'ai' | 'server' | 'audit';
@@ -52,7 +52,11 @@ function GuestCallView({ code }: { code: string }) {
           style={{ width: '100%', marginTop: 12 }}
           onClick={async () => {
             const res = await AdminApi.publicCallJoin(code, name);
-            setStatus(res.status === 'waiting_for_host' ? 'بانتظار موافقة المضيف في غرفة الانتظار...' : 'تمت الموافقة للانضمام!');
+            setStatus(
+              res.status === 'waiting_for_host'
+                ? 'بانتظار موافقة المضيف في غرفة الانتظار (WebRTC P2P)...'
+                : `تمت الموافقة للانضمام! غرفة الإشارات WebRTC: ${res.roomId || code}`
+            );
           }}
         >
           طلب الانضمام
@@ -99,7 +103,7 @@ function GuestEventView({ code }: { code: string }) {
 }
 
 function AdminPortal({ isArabic }: { isArabic: boolean }) {
-  const [fbUser, setFbUser] = useState<User | null>(null);
+  const [session, setSession] = useState<Session | null>(null);
   const [tab, setTab] = useState<TabKey>('dashboard');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -116,13 +120,11 @@ function AdminPortal({ isArabic }: { isArabic: boolean }) {
   const [logs, setLogs] = useState<any[]>([]);
 
   useEffect(() => {
-    const auth = getAdminAuth();
-    if (!auth) return;
-    return onAuthStateChanged(auth, setFbUser);
+    return subscribeAdminAuth(setSession);
   }, []);
 
   useEffect(() => {
-    if (!fbUser) return;
+    if (!session) return;
     setError('');
     const load = async () => {
       try {
@@ -140,9 +142,9 @@ function AdminPortal({ isArabic }: { isArabic: boolean }) {
       }
     };
     load();
-  }, [fbUser, tab]);
+  }, [session, tab]);
 
-  if (!fbUser) {
+  if (!session) {
     return (
       <div style={{ maxWidth: 400, margin: '80px auto', padding: 20 }}>
         <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>

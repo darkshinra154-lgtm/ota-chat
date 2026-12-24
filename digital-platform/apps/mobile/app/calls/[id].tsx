@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { CameraOff, Hand, Mic, MicOff, PhoneOff, SwitchCamera, Volume2 } from 'lucide-react-native';
@@ -10,6 +10,13 @@ export default function CallScreen() {
   const [muted, setMuted] = useState(false);
   const [speaker, setSpeaker] = useState(false);
   const [videoOff, setVideoOff] = useState(kind !== 'video');
+  const [stunCount, setStunCount] = useState(0);
+
+  useEffect(() => {
+    DigitalApi.getIceServers()
+      .then((res) => setStunCount(res.iceServers?.length || 0))
+      .catch(() => setStunCount(0));
+  }, []);
 
   async function hangUp() {
     if (id) await DigitalApi.endCall(id).catch(() => {});
@@ -19,10 +26,11 @@ export default function CallScreen() {
   return (
     <View style={styles.container}>
       <View style={styles.center}>
-        <Text style={styles.label}>{kind === 'video' ? 'مكالمة فيديو — LiveKit WebRTC' : 'مكالمة صوتية — LiveKit WebRTC'}</Text>
+        <Text style={styles.label}>{kind === 'video' ? 'مكالمة فيديو — WebRTC مباشر (P2P)' : 'مكالمة صوتية — WebRTC مباشر (P2P)'}</Text>
         <Text style={styles.sub}>رقم الجلسة: {id}</Text>
         <Text style={styles.hint}>
-          يتطلب الاتصال الصوتي/المرئي الفعلي ضبط LIVEKIT_URL وLIVEKIT_API_KEY وLIVEKIT_API_SECRET على الخادم.
+          تعمل المكالمات عبر إشارات Socket.IO المباشرة وخوادم Google STUN المجانية دون الحاجة إلى LiveKit أو مفاتيح معقدة.
+          {stunCount > 0 ? ` (خوادم ICE جاهزة: ${stunCount})` : ''}
         </Text>
       </View>
 

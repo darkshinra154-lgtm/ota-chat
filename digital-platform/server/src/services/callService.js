@@ -2,15 +2,22 @@ import crypto from 'node:crypto';
 import { WS_EVENTS } from '@digital/shared';
 import { AppError } from '../middleware/errorHandler.js';
 
-export function createCallService({ store, livekitProvider, emitToUsers }) {
+/**
+ * Pure P2P WebRTC call coordination using Socket.IO signaling + free STUN servers.
+ * Zero LiveKit credentials or paid external SFU required!
+ */
+export function createCallService({ store, webrtcConfig, emitToUsers }) {
+  const iceServers = webrtcConfig?.iceServers || [{ urls: 'stun:stun.l.google.com:19302' }];
+
   async function startCall(callerId, { conversationId = null, targetUserIds = [], kind = 'audio' }) {
-    const roomName = `digital_${crypto.randomBytes(6).toString('hex')}`;
+    const roomId = `rtc_${crypto.randomBytes(6).toString('hex')}`;
     const call = await store.insert('calls', {
-      roomName,
+      roomId,
       conversationId,
       hostId: callerId,
       kind: kind === 'video' ? 'video' : 'audio',
       status: 'ringing',
+      mode: 'webrtc-p2p',
       startedAt: new Date().toISOString(),
       endedAt: null
     });
@@ -24,25 +31,17 @@ export function createCallService({ store, livekitProvider, emitToUsers }) {
     });
 
     const callerProfile = await store.findById('user_profiles', callerId);
-    let token = null;
-    if (livekitProvider.isConfigured) {
-      token = await livekitProvider.createParticipantToken({
-        roomName,
-        identity: callerId,
-        displayName: callerProfile?.displayName || 'Caller'
-      });
-    }
-
     if (emitToUsers && targetUserIds.length > 0) {
       emitToUsers(targetUserIds, WS_EVENTS.CALL_INCOMING, {
         callId: call.id,
-        roomName,
+        roomId,
         kind: call.kind,
         callerId,
-        callerName: callerProfile?.displayName || 'Caller'
+        callerName: callerProfile?.displayName || 'Caller',
+        iceServers
       });
     }
-    return { call, livekitUrl: livekitProvider.url, token, livekitConfigured: livekitProvider.isConfigured };
+    return { call, roomId, iceServers, mode: 'webrtc-p2p' };
   }
 
   async function acceptCall(callId, userId) {
@@ -57,19 +56,18 @@ export function createCallService({ store, livekitProvider, emitToUsers }) {
       status: 'joined',
       joinedAt: new Date().toISOString()
     });
-    const profile = await store.findById('user_profiles', userId);
-    const token = livekitProvider.isConfigured
-      ? await livekitProvider.createParticipantToken({
-          roomName: call.roomName,
-          identity: userId,
-          displayName: profile?.displayName || 'Participant'
-        })
-      : null;
 
     if (emitToUsers) {
-      emitToUsers([call.hostId], WS_EVENTS.CALL_ACCEPTED, { callId, userId });
+      emitToUsers([call.hostId], WS_EVENTS.CALL_ACCEPTED, { callId, roomId: call.roomId, userId });
     }
-    return { call, livekitUrl: livekitProvider.url, token, livekitConfigured: livekitProvider.isConfigured };
+    return { call, roomId: call.roomId, iceServers, mode: 'webrtc-p2p' };
+  }
+
+  async function rejectCall(callId, userId) {
+    const call = await store.findById('calls', callId);
+    if (!call) throw new AppError(404, 'CALL_NOT_FOUND', 'Call not found.');
+    if (emitToUsers) emitToUsers([call.hostId], WS_EVENTS.CALL_REJECTED, { callId, userId });
+    return { rejected: true };
   }
 
   async function endCall(callId, userId) {
@@ -81,7 +79,7 @@ export function createCallService({ store, livekitProvider, emitToUsers }) {
       emitToUsers(
         participants.map((p) => p.userId).filter(Boolean),
         WS_EVENTS.CALL_ENDED,
-        { callId, endedBy: userId }
+        { callId, roomId: call.roomId, endedBy: userId }
       );
     }
     return updated;
@@ -89,11 +87,11 @@ export function createCallService({ store, livekitProvider, emitToUsers }) {
 
   async function createCallLink(hostId, { kind = 'video', requiresApproval = true, expiresHours = 24 }) {
     const code = crypto.randomBytes(8).toString('base64url');
-    const roomName = `link_${code}`;
+    const roomId = `link_${code}`;
     const expiresAt = new Date(Date.now() + expiresHours * 3600_000).toISOString();
     return store.insert('call_links', {
       code,
-      roomName,
+      roomId,
       hostId,
       kind,
       requiresApproval: Boolean(requiresApproval),
@@ -120,17 +118,22 @@ export function createCallService({ store, livekitProvider, emitToUsers }) {
     }));
 
     if (link.requiresApproval && emitToUsers) {
-      emitToUsers([link.hostId], WS_EVENTS.CALL_WAITING, { linkId: link.id, code, guest: guestEntry });
-      return { status: 'waiting_for_host', guestId, roomName: link.roomName };
+      emitToUsers([link.hostId], WS_EVENTS.CALL_WAITING, { linkId: link.id, code, roomId: link.roomId, guest: guestEntry });
+      return { status: 'waiting_for_host', guestId, roomId: link.roomId, iceServers };
     }
-    const token = livekitProvider.isConfigured
-      ? await livekitProvider.createParticipantToken({
-          roomName: link.roomName,
-          identity: guestId,
-          displayName: guestEntry.displayName
-        })
-      : null;
-    return { status: 'approved', guestId, roomName: link.roomName, livekitUrl: livekitProvider.url, token };
+    return { status: 'approved', guestId, roomId: link.roomId, iceServers };
+  }
+
+  async function resolveGuestJoin(code, hostId, guestId, approve) {
+    const link = await store.findOne('call_links', (l) => l.code === code && l.active);
+    if (!link) throw new AppError(404, 'CALL_LINK_NOT_FOUND', 'Call link not found.');
+    if (link.hostId !== hostId) throw new AppError(403, 'HOST_ONLY', 'Only the call host can approve guests.');
+    await store.update('call_links', link.id, (curr) => ({
+      waitingGuests: (curr.waitingGuests || []).map((g) =>
+        g.guestId === guestId ? { ...g, status: approve ? 'approved' : 'rejected' } : g
+      )
+    }));
+    return { guestId, status: approve ? 'approved' : 'rejected', roomId: link.roomId, iceServers };
   }
 
   async function listCalls(userId) {
@@ -142,5 +145,15 @@ export function createCallService({ store, livekitProvider, emitToUsers }) {
       .sort((a, b) => new Date(b.startedAt) - new Date(a.startedAt));
   }
 
-  return { startCall, acceptCall, endCall, createCallLink, requestGuestJoin, listCalls };
+  return {
+    startCall,
+    acceptCall,
+    rejectCall,
+    endCall,
+    createCallLink,
+    requestGuestJoin,
+    resolveGuestJoin,
+    listCalls,
+    getIceServers: () => iceServers
+  };
 }

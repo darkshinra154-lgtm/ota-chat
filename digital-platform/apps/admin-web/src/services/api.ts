@@ -1,4 +1,4 @@
-import { getAdminIdToken } from './firebase';
+import { getAdminAccessToken } from './supabase';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
 
@@ -8,7 +8,7 @@ async function apiFetch<T>(path: string, options: RequestInit = {}, auth = true)
     ...((options.headers as Record<string, string>) || {})
   };
   if (auth) {
-    const token = await getAdminIdToken();
+    const token = await getAdminAccessToken();
     if (!token) throw new Error('UNAUTHENTICATED');
     headers.Authorization = `Bearer ${token}`;
   }

@@ -4,16 +4,8 @@ import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { registerGlobals } from '@livekit/react-native';
 import { useAppBootstrap } from '@/hooks/useAppBootstrap';
 import { useDigitalTheme, OtaUpdateBanner } from '@/components/UI';
-
-// Required before any LiveKit / WebRTC room usage
-try {
-  registerGlobals();
-} catch {
-  // Ignored during web/SSR bundling
-}
 
 const queryClient = new QueryClient();
 

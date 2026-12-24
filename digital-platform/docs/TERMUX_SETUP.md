@@ -20,7 +20,7 @@ npm install
 ```bash
 cd server
 cp .env.example .env
-# عدّل .env وأضف مفاتيح Firebase Admin و OWNER_EMAILS
+# عدّل .env وأضف OWNER_EMAILS و SUPABASE_URL و SUPABASE_ANON_KEY فقط
 npm run dev
 ```
 ملاحظة: لإتاحة الوصول للهاتف عبر HTTPS مؤقتاً أثناء الاختبار يمكنك استخدام نفق مثل Cloudflare Tunnel، لكن في الإنتاج يجب استضافة الخادم خارجياً حتى لا يعتمد على بقاء Termux مفتوحاً.
@@ -29,7 +29,7 @@ npm run dev
 ```bash
 cd apps/mobile
 cp .env.example .env
-# ضع EXPO_PUBLIC_API_URL و EXPO_PUBLIC_FIREBASE_*
+# ضع EXPO_PUBLIC_API_URL و EXPO_PUBLIC_SUPABASE_URL و EXPO_PUBLIC_SUPABASE_ANON_KEY
 npx expo start --tunnel
 ```
 

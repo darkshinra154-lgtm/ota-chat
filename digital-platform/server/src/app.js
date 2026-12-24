@@ -4,14 +4,13 @@ import cors from 'cors';
 import helmet from 'helmet';
 import { JsonStore } from './database/jsonStore.js';
 import { runMigrations } from './database/migrations.js';
-import { createFirebaseVerifier } from './security/firebaseAdmin.js';
+import { createSupabaseVerifier } from './security/supabaseAuth.js';
 import { RateLimiter } from './security/rateLimiter.js';
 import { createAuthMiddleware } from './middleware/auth.js';
 import { errorHandler, requestLogger } from './middleware/errorHandler.js';
 import { createAiProviderRouter } from './providers/aiProvider.js';
 import { createPushProvider } from './providers/pushProvider.js';
-import { createLiveKitProvider } from './providers/livekitProvider.js';
-import { createStorageProvider } from './providers/storageProvider.js';
+import { createLocalStorageProvider } from './providers/storageProvider.js';
 import { createAuthService } from './services/authService.js';
 import { createMessagingService } from './services/messagingService.js';
 import { createGroupService } from './services/groupService.js';
@@ -26,7 +25,7 @@ import { createApiRouter } from './controllers/apiRouter.js';
 
 export async function createDigitalServer({
   env,
-  firebaseVerifier: customFirebaseVerifier = null,
+  supabaseVerifier: customSupabaseVerifier = null,
   aiAdapter = null,
   startBackgroundWorkers = true
 }) {
@@ -34,18 +33,19 @@ export async function createDigitalServer({
   await store.init();
   await runMigrations(store, env);
 
-  const firebaseVerifier = createFirebaseVerifier(env, customFirebaseVerifier);
+  const storageProvider = createLocalStorageProvider(env);
+  await storageProvider.init();
+
+  const supabaseVerifier = createSupabaseVerifier(env, customSupabaseVerifier);
   const rateLimiter = new RateLimiter();
   const aiProviderRouter = createAiProviderRouter(env, aiAdapter);
   const pushProvider = createPushProvider(env);
-  const livekitProvider = createLiveKitProvider(env);
-  const storageProvider = createStorageProvider(env);
 
   const authService = createAuthService({ store, env });
   const app = express();
   const httpServer = http.createServer(app);
 
-  const socketCtx = attachSocketServer(httpServer, { env, firebaseVerifier, authService, store });
+  const socketCtx = attachSocketServer(httpServer, { env, supabaseVerifier, authService, store });
 
   const configService = createConfigService({ store, emitGlobal: socketCtx.emitGlobal });
   const aiService = createAiService({
@@ -68,7 +68,7 @@ export async function createDigitalServer({
   const socialService = createSocialService({ store, emitGlobal: socketCtx.emitGlobal });
   const callService = createCallService({
     store,
-    livekitProvider,
+    webrtcConfig: env.webrtc,
     emitToUsers: socketCtx.emitToUsers
   });
   const adminService = createAdminService({
@@ -79,16 +79,17 @@ export async function createDigitalServer({
   });
   const encryptionService = createEncryptionService({ store });
 
-  const authMiddleware = createAuthMiddleware({ store, firebaseVerifier, authService });
+  const authMiddleware = createAuthMiddleware({ store, supabaseVerifier, authService });
 
-  app.use(helmet());
+  app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
   app.use(
     cors({
       origin: env.corsOrigins.includes('*') ? true : env.corsOrigins,
       credentials: true
     })
   );
-  app.use(express.json({ limit: '2mb' }));
+  // Larger limit to support direct base64 local media uploads without S3
+  app.use(express.json({ limit: '35mb' }));
   app.use(requestLogger);
 
   app.use(
@@ -122,6 +123,7 @@ export async function createDigitalServer({
     app,
     httpServer,
     store,
+    storageProvider,
     services: {
       authService,
       messagingService,

@@ -39,7 +39,7 @@ export default function CallsScreen() {
           <EmptyState
             icon={<Phone size={40} color={theme.colors.textMuted} />}
             title="لا توجد مكالمات مسجلة"
-            subtitle="المكالمات الصوتية والمرئية والجماعية تعمل عبر LiveKit / WebRTC."
+            subtitle="المكالمات الصوتية والمرئية تعمل مباشرة عبر WebRTC P2P وإشارات Socket.IO."
           />
         }
         renderItem={({ item }) => (

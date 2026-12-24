@@ -4,7 +4,7 @@
  */
 export function createPushProvider(env) {
   return {
-    isConfigured: Boolean(env.expoAccessToken || env.firebase?.projectId),
+    isConfigured: Boolean(env.expoAccessToken),
     async sendToTokens(tokens, payload) {
       const unique = [...new Set((tokens || []).filter(Boolean))];
       if (unique.length === 0) return { sent: 0, skipped: true };

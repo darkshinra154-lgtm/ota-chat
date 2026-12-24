@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { MailCheck } from 'lucide-react-native';
-import { FirebaseAuthService, getFirebaseAuth } from '@/services/firebase';
+import { SupabaseAuthService } from '@/services/supabase';
 import { PrimaryButton, useDigitalTheme, useStrings } from '@/components/UI';
 
 export default function VerifyEmailScreen() {
@@ -14,10 +14,9 @@ export default function VerifyEmailScreen() {
   async function checkVerified() {
     setLoading(true);
     try {
-      const user = getFirebaseAuth()?.currentUser;
-      await user?.reload();
-      if (user?.emailVerified) router.replace('/(auth)/profile-setup');
-      else Alert.alert('لم يتم التحقق بعد', 'افتح الرابط المرسل إلى بريدك الإلكتروني ثم اضغط مرة أخرى.');
+      const user = await SupabaseAuthService.getCurrentUser();
+      if (user?.email_confirmed_at) router.replace('/(auth)/profile-setup');
+      else Alert.alert('لم يتم التحقق بعد', 'افتح الرابط المرسل إلى بريدك الإلكتروني عبر Supabase ثم اضغط مرة أخرى.');
     } catch (err: any) {
       Alert.alert('خطأ', err?.message || 'تعذر التحقق.');
     } finally {
@@ -26,8 +25,10 @@ export default function VerifyEmailScreen() {
   }
 
   async function resend() {
+    const user = await SupabaseAuthService.getCurrentUser();
+    if (!user?.email) return Alert.alert('تنبيه', 'سجل الدخول أولاً لإعادة إرسال الرابط.');
     try {
-      await FirebaseAuthService.resendVerificationEmail();
+      await SupabaseAuthService.resendVerificationEmail(user.email);
       Alert.alert('تم الإرسال', 'أعدنا إرسال رابط التحقق إلى بريدك الإلكتروني.');
     } catch (err: any) {
       Alert.alert('خطأ', err?.message || 'تعذر إعادة الإرسال.');
@@ -41,7 +42,7 @@ export default function VerifyEmailScreen() {
         {t.auth.verifyEmail}
       </Text>
       <Text style={{ color: theme.colors.textSecondary, textAlign: 'center', fontSize: 14 }}>
-        أرسلنا رابط تحقق إلى بريدك الإلكتروني عبر Firebase. بعد التأكيد اضغط متابعة.
+        أرسلنا رابط تحقق إلى بريدك الإلكتروني عبر Supabase. بعد التأكيد اضغط متابعة.
       </Text>
       <PrimaryButton label="تأكيد ومتابعة" loading={loading} onPress={checkVerified} style={{ width: '100%' }} />
       <PrimaryButton label={t.auth.resendVerify} variant="secondary" onPress={resend} style={{ width: '100%' }} />
